@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Nail Business</title>
+<style>
+  body { font-family: "Poppins", Arial, sans-serif; background: #ffe4ef; color: #8a2b5c; margin: 0; padding: 20px; }
+  .wrap { max-width: 460px; margin: auto; }
+  h1 { text-align: center; color: #d6357a; font-size: 26px; margin: 0 0 16px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { background: #fff; border-radius: 18px; padding: 12px; text-align: center; box-shadow: 0 4px 12px rgba(214,53,122,.15); }
+  .card p { margin: 0; font-size: 13px; }
+  .card b { font-size: 20px; color: #d6357a; }
+  .goal { background: #fff; border-radius: 18px; padding: 14px; margin: 14px 0; box-shadow: 0 4px 12px rgba(214,53,122,.15); }
+  .bar { height: 14px; background: #ffd1e6; border-radius: 10px; overflow: hidden; margin: 6px 0; }
+  .bar div { height: 100%; width: 0; background: #ff4f9a; border-radius: 10px; }
+  .month { background: #fff; border-radius: 18px; padding: 14px; margin: 14px 0; box-shadow: 0 4px 12px rgba(214,53,122,.15); }
+  .month h2 { font-size: 17px; margin: 0 0 10px; color: #d6357a; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .wd { font-size: 11px; color: #c77; }
+  .day { height: 40px; border: none; background: none; border-radius: 50%; cursor: pointer; color: #8a2b5c; font-family: inherit; font-size: 14px; position: relative; user-select: none; }
+  .day.on { background: #ff4f9a; color: #fff; font-weight: 600; }
+  .day .n { position: absolute; top: 2px; right: 4px; font-size: 10px; background: #d6357a; color: #fff; border-radius: 8px; padding: 0 4px; }
+  .note { text-align: center; font-size: 12px; color: #c77; margin-top: 10px; }
+  .tools { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+  .tools button { background: #d6357a; color: #fff; border: none; border-radius: 20px; padding: 10px 18px; font-family: inherit; font-size: 14px; cursor: pointer; }
+  .tools button.alt { background: #fff; color: #d6357a; border: 2px solid #d6357a; }
+  #file { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>My Nail Business</h1>
+
+  <div class="cards">
+    <div class="card"><p>Sets done</p><b id="sets">0</b></div>
+    <div class="card"><p>Materials and reinvest</p><b id="mat">0</b></div>
+    <div class="card"><p>Savings</p><b id="save">0</b></div>
+    <div class="card"><p>Bills</p><b id="bills">0</b></div>
+  </div>
+
+  <div class="goal">
+    <p>Feb to May savings: <span id="g1txt">0 / 10,000</span></p>
+    <div class="bar"><div id="g1"></div></div>
+    <p>June to December savings: <span id="g2txt">0 / 20,000</span></p>
+    <div class="bar"><div id="g2"></div></div>
+  </div>
+
+  <div id="cal"></div>
+
+  <div class="tools">
+    <button id="exportBtn">Export backup</button>
+    <button id="importBtn" class="alt">Import backup</button>
+    <input type="file" id="file" accept=".json,application/json">
+  </div>
+
+  <p class="note">Tap a day to add a set. Tap again for another. Double-tap to clear the day.</p>
+</div>
+
+<script>
+  const months = [
+    [2027,1,'February 2027'],[2027,2,'March 2027'],[2027,3,'April 2027'],[2027,4,'May 2027'],
+    [2027,5,'June 2027'],[2027,6,'July 2027'],[2027,7,'August 2027'],[2027,8,'September 2027'],
+    [2027,9,'October 2027'],[2027,10,'November 2027'],[2027,11,'December 2027']
+  ];
+  const WD = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const MAT = 200, SAVE = 150, BILLS = 150;
+
+  let counts = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem('nailCounts'));
+    if (saved && !Array.isArray(saved)) counts = saved;
+    else if (Array.isArray(saved)) saved.forEach(k => counts[k] = 1);
+  } catch(e) { counts = {}; }
+
+  const key = (y,m,d) => y + '-' + m + '-' + d;
+  const fmt = n => n.toLocaleString('en-US');
+  const cal = document.getElementById('cal');
+
+  function buildCalendar() {
+    cal.innerHTML = months.map(([y,m,label]) => {
+      const first = (new Date(y,m,1).getDay() + 6) % 7;
+      const days = new Date(y,m+1,0).getDate();
+      let cells = WD.map(w => '<span class="wd">' + w + '</span>').join('');
+      for (let i = 0; i < first; i++) cells += '<span></span>';
+      for (let d = 1; d <= days; d++) {
+        const k = key(y,m,d);
+        const c = counts[k] || 0;
+        cells += '<button class="day' + (c ? ' on' : '') + '" data-k="' + k + '">' + (c ? '✓' : d) + (c > 1 ? '<span class="n">' + c + '</span>' : '') + '</button>';
+      }
+      return '<div class="month"><h2>' + label + '</h2><div class="grid">' + cells + '</div></div>';
+    }).join('');
+  }
+
+  function redraw(btn, k) {
+    const c = counts[k] || 0;
+    const d = k.split('-')[2];
+    btn.className = 'day' + (c ? ' on' : '');
+    btn.innerHTML = (c ? '✓' : d) + (c > 1 ? '<span class="n">' + c + '</span>' : '');
+  }
+
+  function totals() {
+    let sets = 0, p1 = 0, p2 = 0;
+    Object.keys(counts).forEach(k => {
+      const c = counts[k];
+      if (!c) return;
+      sets += c;
+      const m = +k.split('-')[1];
+      if (m >= 1 && m <= 4) p1 += c * SAVE; else p2 += c * SAVE;
+    });
+    const save = p1 + p2;
+    document.getElementById('sets').textContent = sets;
+    document.getElementById('mat').textContent = fmt(sets * MAT);
+    document.getElementById('save').textContent = fmt(save);
+    document.getElementById('bills').textContent = fmt(sets * BILLS);
+    document.getElementById('g1').style.width = Math.min(100, p1 / 10000 * 100) + '%';
+    document.getElementById('g2').style.width = Math.min(100, p2 / 20000 * 100) + '%';
+    document.getElementById('g1txt').textContent = fmt(p1) + ' / 10,000';
+    document.getElementById('g2txt').textContent = fmt(p2) + ' / 20,000';
+  }
+
+  function persist() {
+    try { localStorage.setItem('nailCounts', JSON.stringify(counts)); } catch(e) {}
+  }
+
+  function refresh() {
+    buildCalendar();
+    totals();
+    persist();
+  }
+
+  cal.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-k]');
+    if (!btn) return;
+    const k = btn.dataset.k;
+    counts[k] = (counts[k] || 0) + 1;
+    redraw(btn, k);
+    persist();
+    totals();
+  });
+
+  cal.addEventListener('dblclick', e => {
+    const btn = e.target.closest('button[data-k]');
+    if (!btn) return;
+    const k = btn.dataset.k;
+    delete counts[k];
+    redraw(btn, k);
+    persist();
+    totals();
+  });
+
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ counts }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'nail-business-backup.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  document.getElementById('importBtn').addEventListener('click', () => {
+    document.getElementById('file').click();
+  });
+
+  document.getElementById('file').addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const imported = data.counts || data;
+        if (!imported || typeof imported !== 'object' || Array.isArray(imported)) throw new Error('bad');
+        counts = {};
+        Object.keys(imported).forEach(k => {
+          const v = +imported[k];
+          if (v > 0) counts[k] = v;
+        });
+        refresh();
+        alert('Backup loaded.');
+      } catch(err) {
+        alert('That file is not a valid backup.');
+      }
+      e.target.value = '';
+    };
+    reader.readAsText(f);
+  });
+
+  refresh();
+</script>
+</body>
+</html>
